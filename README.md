@@ -1,381 +1,521 @@
 # web-builder
 
-A phase-based, drag-and-drop website builder. Implemented so far:
+A production-grade, drag-and-drop website builder — a Webflow/Framer-style visual
+editor with a static-site publisher, a cloud backend, a component/theme system,
+and a plugin + dynamic-data layer. Built as a **pnpm + Turborepo monorepo** in
+seven phases, each gated by a mandatory quality bar (tests, types, lint,
+coverage, visual regression).
 
-- **Phase 1: MVP Editor** — five core components, drag-and-drop with
-  drop-at-index, property panel, local persistence, JSON import/export.
-- **Phase 2: Layout Engine** — flexbox & CSS grid controls, a responsive
-  breakpoint model (desktop base + tablet/mobile overrides) with mobile-first
-  CSS generation, four-side spacing, alignment, semantic container tags, and a
-  nested layers tree.
-- **Phase 3: History & UX** — command-pattern undo/redo with batching and a
+**Status:** Phases 1–7 complete. All quality gates pass.
+
+| Metric | Value |
+| ------ | ----- |
+| Unit tests | **161 passing** — core 28, renderer 18, api 23, web 92 |
+| E2E tests (Playwright) | **15 passing** across 7 specs |
+| TypeScript | 0 errors, all 4 packages `strict` + `noUncheckedIndexedAccess` |
+| ESLint | 0 errors / 0 warnings (`strictTypeChecked` + `stylisticTypeChecked`) |
+| Editor bundle | ~95 KB JS + ~3 KB CSS (gzipped) |
+| Components | 35, across 7 categories |
+
+> Note: the original spec named the monorepo root `builder/`, but that directory
+> was already occupied by an unrelated GrapesJS project, so this monorepo lives
+> in `web-builder/` instead.
+
+---
+
+## Table of contents
+
+- [What it does](#what-it-does)
+- [Tech stack](#tech-stack)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+- [Commands](#commands)
+- [Environment variables](#environment-variables)
+- [Core concepts](#core-concepts)
+- [Component library](#component-library)
+- [API reference](#api-reference)
+- [Testing & quality gates](#testing--quality-gates)
+- [Per-phase quality gates](#per-phase-quality-gates)
+- [Roadmap / deferred work](#roadmap--deferred-work)
+
+---
+
+## What it does
+
+- **Phase 1 — MVP Editor.** Drag-and-drop canvas with drop-at-index, five core
+  components, a live property panel, localStorage persistence, and JSON
+  import/export.
+- **Phase 2 — Layout Engine.** Flexbox & CSS-grid controls, a responsive
+  breakpoint model (desktop base + tablet/mobile overrides) with mobile-first CSS
+  generation, four-side spacing, alignment, semantic container tags, and a nested
+  layers tree.
+- **Phase 3 — History & UX.** Command-pattern undo/redo with batching and a
   50-step limit, copy/cut/paste (cross-tab, validated) + duplicate, multi-select
-  (Cmd/Shift click, select-all), a full keyboard-shortcut layer, and a layers
+  (Cmd/Shift-click, select-all), a full keyboard-shortcut layer, and a layers
   tree with collapse/expand + visibility/lock toggles.
-- **Phase 4: Backend & Auth** — a Fastify + Drizzle API (`apps/api`) over
-  Postgres (pglite), Lucia-style session cookies with GitHub/Google OAuth,
-  Zod-validated REST routes for projects/pages/assets/members, multipart asset
-  upload with type/size validation, CSRF + rate limiting + helmet, team sharing
-  with role-based authorization, and a client-side cloud auto-save controller
-  (debounced, last-write-wins, save-status states).
-- **Phase 5: Preview & Publish** — a static-site generator (`packages/renderer`)
-  that walks the tree into semantic HTML with inlined critical CSS, mobile-first
-  media queries (reusing the Phase 2 engine), CDN asset rewriting, and full SEO
-  (meta/OG, canonical, JSON-LD, sitemap, robots); a `BuildPipeline` (validate →
-  optimize → generate → deploy); API publish + public serving + temp-token
-  preview; and an in-editor preview mode (device-framed iframe of the real
-  rendered output).
-- **Phase 6: Components & Themes** — a 35-component library (Layout, Typography,
-  Media, Forms, Navigation, Data, Feedback) driven by one shared registry +
-  `VNode` description consumed by both the editor and the static renderer; a
-  design-token engine with `$colors.x` refs resolving to CSS variables; a theme
-  system (light/dark + Modern/Minimal/Bold/Elegant presets) with live switching;
-  and an animation system (fade/slide/scale/rotate presets with duration, easing,
-  and stagger) emitting real `@keyframes`.
-- **Phase 7: Advanced Features** — a plugin system (registry, lifecycle hooks,
-  plugin components flowing through the shared VNode pipeline); dynamic data
-  binding (CMS collections, `{{template}}` resolution, repeat lists, conditional
-  rendering); multi-page sites (per-page documents, page manager, auto nav
-  links); a form builder (validation rules + honeypot spam protection); and GA4
-  analytics injection.
+- **Phase 4 — Backend & Auth.** A Fastify + Drizzle API over Postgres (pglite),
+  Lucia-style session cookies with GitHub/Google OAuth, Zod-validated REST routes
+  for projects/pages/assets/members, multipart asset upload with type/size
+  validation, CSRF + rate limiting + helmet, role-based team sharing, and a
+  client-side cloud auto-save controller (debounced, last-write-wins).
+- **Phase 5 — Preview & Publish.** A static-site generator that walks the tree to
+  semantic HTML with inlined critical CSS, mobile-first media queries, CDN asset
+  rewriting, and full SEO (meta/OG, canonical, JSON-LD, sitemap, robots); a
+  `BuildPipeline`; API publish + public serving + temp-token preview; and an
+  in-editor preview mode (a device-framed iframe of the real rendered output).
+- **Phase 6 — Components & Themes.** A 35-component library driven by one shared
+  registry + `VNode` description consumed by both the editor and the renderer; a
+  design-token engine (`$colors.x` → CSS variables); a theme system (light/dark +
+  Modern/Minimal/Bold/Elegant presets) with live switching; and an animation
+  system emitting real `@keyframes`.
+- **Phase 7 — Advanced Features.** A plugin system (registry + lifecycle hooks),
+  dynamic data binding (CMS collections, `{{templates}}`, repeat lists,
+  conditionals), multi-page sites (per-page documents + auto nav links), a form
+  builder (validation + honeypot), and GA4 analytics injection.
 
-> Note: the architecture spec named the monorepo root `builder/`, but that
-> directory was already occupied by an unrelated GrapesJS project, so this
-> monorepo lives in `web-builder/` instead.
+---
 
-## Stack
+## Tech stack
 
-| Layer    | Tech                              |
-| -------- | --------------------------------- |
-| Frontend | React 18 + TypeScript 5 (strict)  |
-| Build    | Vite 5                            |
-| Styling  | Tailwind CSS 3                    |
-| State    | Zustand 4                        |
-| DnD      | @dnd-kit 6                       |
-| Testing  | Vitest + React Testing Library    |
-| Monorepo | pnpm workspaces + Turborepo       |
+| Layer | Technology | Version |
+| ----- | ---------- | ------- |
+| Language | TypeScript (`strict`, `noUncheckedIndexedAccess`) | 5.x |
+| Editor UI | React | 18.3 |
+| Editor build | Vite | 5.x |
+| Styling (editor chrome) | Tailwind CSS | 3.x |
+| State | Zustand | 4.x |
+| Drag & drop | @dnd-kit/core + sortable | 6.x / 8.x |
+| API server | Fastify | 5.x |
+| ORM | Drizzle ORM | 0.45 |
+| Database | pglite (in-process Postgres, WASM) | 0.5 |
+| Validation | Zod | 3.x |
+| Auth | Lucia-style sessions (implemented over Drizzle) | — |
+| Unit testing | Vitest + React Testing Library | 1.6 / 16 |
+| E2E / visual | Playwright (Chromium) | 1.x |
+| Monorepo | pnpm workspaces + Turborepo | pnpm 10, turbo 2 |
+| Runtime | Node.js | 22.x |
 
-## Layout
+There are **no external service dependencies to run or test** — pglite provides a
+real Postgres in-process, so the API boots and its whole test suite runs with no
+database server, no fixtures, and no network.
+
+---
+
+## Repository layout
 
 ```
 web-builder/
 ├── apps/
-│   ├── web/                 # Vite + React editor
+│   ├── web/                      # Vite + React editor
+│   │   ├── e2e/                  # Playwright specs + snapshots + gallery fixture
 │   │   └── src/
-│   │       ├── api/         # API client + debounced cloud saver
-│   │       ├── components/  # Canvas, Sidebar, PropertyPanel, tree, renderer
-│   │       ├── hooks/       # autosave, keyboard shortcuts
-│   │       ├── stores/      # Zustand editor store (+ history)
-│   │       ├── utils/       # tree ops, history, clipboard, defaults
-│   │       └── __tests__/   # Vitest + Playwright e2e
-│   └── api/                 # Fastify backend
+│   │       ├── api/              # typed API client + debounced CloudSaver
+│   │       ├── components/       # Canvas, Sidebar, PropertyPanel/Controls,
+│   │       │                     #   ComponentRenderer, EditorWrapper, DropSlot,
+│   │       │                     #   ComponentTree, Topbar, PreviewCanvas,
+│   │       │                     #   ThemeStyle, PageManager
+│   │       ├── hooks/            # useAutosave, useKeyboardShortcuts
+│   │       ├── plugins/          # editor plugin registry singleton
+│   │       ├── stores/           # Zustand editor store (document + history + pages)
+│   │       ├── utils/            # tree ops, history, clipboard(+IO), dnd, strings
+│   │       └── __tests__/        # Vitest suites + setup
+│   └── api/                      # Fastify backend
 │       └── src/
-│           ├── auth/        # sessions, users, OAuth
-│           ├── db/          # Drizzle schema + pglite client
-│           ├── lib/         # validation, asset storage
-│           ├── middleware/  # auth/authorization guards
-│           ├── routes/      # projects, pages, assets, members, auth
-│           └── __tests__/   # API + security + integration tests
+│           ├── auth/             # session.ts, users.ts, oauth.ts
+│           ├── db/               # schema.ts (Drizzle) + client.ts (pglite + DDL)
+│           ├── lib/              # validation.ts (Zod), storage.ts (assets)
+│           ├── middleware/       # guards.ts (requireAuth, authorizeProject)
+│           ├── routes/           # auth, projects, pages, assets, members, publish
+│           ├── app.ts            # Fastify factory (helmet, cookie, rate-limit, CSRF)
+│           ├── server.ts         # production entry (file-backed pglite)
+│           └── __tests__/        # api, security, publish, units + harness
 └── packages/
-    ├── core/                # shared types, Zod schemas, constants, responsive engine
-    └── renderer/            # static HTML/CSS/SEO generator + build pipeline
+    ├── core/                     # framework-agnostic shared engine
+    │   └── src/
+    │       ├── types/            # ComponentNode, BuilderDocument, StyleMap, …
+    │       ├── schemas/          # Zod document validators
+    │       ├── constants/        # component types, breakpoints, presets
+    │       ├── responsive/       # resolveStyles + mobile-first CSS generation
+    │       ├── tokens/           # design tokens + theme presets + resolver
+    │       ├── animation/        # keyframes + animation property resolver
+    │       ├── components/       # registry.ts, vnode.ts, baseCss.ts
+    │       ├── plugins/          # PluginRegistry + lookupSpec
+    │       ├── data/             # CMS store, bindings, templates, conditionals
+    │       ├── forms/            # validateField / validateForm + honeypot
+    │       └── analytics/        # GA4 snippet + event tracking
+    └── renderer/                 # static HTML/CSS/SEO generator
+        └── src/                  # html, css, seo, nav, page, pipeline, types
 ```
 
-The API uses pglite (in-process Postgres) so it runs and is fully tested without
-an external database; point `PGLITE_DIR` at a persistent path (or a real Postgres
-via a driver swap) for production.
+### Package responsibilities
+
+| Package | Role | Depends on |
+| ------- | ---- | ---------- |
+| `@builder/core` | All shared logic: types, schemas, the component registry, responsive/token/animation/plugin/data/form/analytics engines. Framework-agnostic, no React. | zod |
+| `@builder/renderer` | Turns a document into a standalone HTML page (build pipeline, SEO, nav). | core |
+| `@builder/web` | The Vite/React editor. | core, renderer |
+| `@builder/api` | The Fastify backend (auth, CRUD, assets, publish). | core, renderer |
+
+---
+
+## Getting started
+
+Prerequisites: **Node 22+** and **pnpm 10+**.
+
+```bash
+git clone <this-repo> && cd web-builder
+pnpm install                      # installs all workspaces
+pnpm --filter @builder/web dev    # editor at http://localhost:5173
+```
+
+Run the backend (optional — the editor works standalone with localStorage):
+
+```bash
+pnpm --filter @builder/api dev    # API at http://localhost:3001 (file-backed pglite)
+```
+
+First run of Playwright needs the browser once:
+
+```bash
+pnpm --filter @builder/web exec playwright install chromium
+```
+
+---
 
 ## Commands
 
-```bash
-pnpm install          # install workspace deps
-pnpm dev              # run the editor (Vite dev server)
-pnpm --filter @builder/web test       # unit tests
-pnpm --filter @builder/web coverage   # coverage report
-pnpm --filter @builder/web build      # typecheck + production build
-pnpm --filter @builder/web typecheck  # tsc --noEmit (strict)
-```
-
-## Architecture notes
-
-- **Normalized state.** The document is a flat `Record<id, ComponentNode>` plus
-  ordered `rootIds`. Parent/child links are by reference. See
-  `packages/core/src/types`.
-- **Pure tree ops.** All mutations (`addNode`, `moveNode`, `updateNode`,
-  `removeNode`) are pure functions in `apps/web/src/utils/tree.ts`; the Zustand
-  store is a thin wrapper. This keeps mutation logic exhaustively unit-tested.
-- **Composition, not inheritance.** `ComponentRenderer` renders read-only output;
-  `EditorWrapper` composes it with selection/hover/drag chrome.
-- **Validated boundaries.** Anything entering from localStorage or JSON import is
-  validated with a Zod schema (`safeParseDocument`) before use.
-
-## Phase 1 quality gate (QG1) — status ✅ PASSED
-
-| Gate                          | Result                            |
-| ----------------------------- | --------------------------------- |
-| Unit tests (Vitest)           | ✅ 37 passing (9 files)           |
-| E2E (Playwright)              | ✅ 2 passing (`e2e/mvp.spec.ts`)  |
-| ESLint (`strictTypeChecked`)  | ✅ 0 errors / 0 warnings          |
-| TypeScript `strict`           | ✅ 0 errors (`noUncheckedIndexedAccess` on) |
-| Coverage ≥ 80%                | ✅ ~91% statements                |
-| Production build              | ✅ succeeds                       |
-| Bundle < 200 KB gzipped       | ✅ ~79 KB gzipped                 |
-
-Run the whole gate:
+Root (Turborepo fans out to every package):
 
 ```bash
-pnpm lint                                # eslint, 0 errors
-pnpm --filter @builder/web typecheck     # tsc --noEmit, strict
-pnpm --filter @builder/web coverage      # vitest + coverage
-pnpm --filter @builder/web build         # tsc -b && vite build
-pnpm --filter @builder/web e2e           # playwright (boots dev server on :5199)
+pnpm dev          # run dev tasks
+pnpm build        # build all packages
+pnpm test         # run all test tasks
+pnpm lint         # eslint . (flat config, whole workspace)
+pnpm typecheck    # tsc --noEmit per package
 ```
 
-### Notes
+Per package:
 
-- **Drop-at-index** is implemented via thin `DropSlot` droppables interleaved
-  between children (`components/DropSlot.tsx`), showing a blue placeholder line
-  at the exact insertion point. The container body remains a drop target that
-  appends when you drop on padding/gaps.
-- The E2E drag helper uses real pointer events (not `page.dragAndDrop`) because
-  @dnd-kit's PointerSensor ignores native HTML5 drag-and-drop.
+```bash
+# Editor (apps/web)
+pnpm --filter @builder/web dev         # Vite dev server
+pnpm --filter @builder/web build       # tsc -b && vite build
+pnpm --filter @builder/web test        # Vitest unit tests
+pnpm --filter @builder/web coverage    # Vitest + v8 coverage
+pnpm --filter @builder/web e2e         # Playwright (boots the dev server on :5199)
+pnpm --filter @builder/web typecheck
 
-## Phase 2 quality gate (QG2) — status ✅ PASSED
+# API (apps/api)
+pnpm --filter @builder/api dev         # tsx watch server.ts
+pnpm --filter @builder/api start       # run server.ts
+pnpm --filter @builder/api test        # Vitest (in-memory pglite via app.inject)
+pnpm --filter @builder/api coverage
 
-| Gate                                    | Result                                     |
-| --------------------------------------- | ------------------------------------------ |
-| Functional tests (Layout Engine)        | ✅ `layout.test.tsx` (6)                    |
-| Responsive Values tests                 | ✅ `responsive.test.ts` (6)                 |
-| E2E responsive build                    | ✅ `responsive.spec.ts` (2)                 |
-| Visual regression (per breakpoint)      | ✅ `visual.spec.ts` (3: desktop/tablet/mobile) |
-| Performance (50-component resolve <50ms)| ✅ `performance.test.ts` (2)                |
-| Lint / typecheck / build / bundle       | ✅ 51 unit tests, ~91% cov, ~82 KB gzip     |
+# Shared packages
+pnpm --filter @builder/core test
+pnpm --filter @builder/renderer test
+```
+
+Update Playwright snapshots after intentional visual changes:
+
+```bash
+pnpm --filter @builder/web exec playwright test visual gallery --update-snapshots
+```
+
+---
+
+## Environment variables
+
+All are optional; the API runs with sane defaults out of the box.
+
+| Variable | Default | Purpose |
+| -------- | ------- | ------- |
+| `PORT` | `3001` | API listen port |
+| `HOST` | `0.0.0.0` | API listen host |
+| `PGLITE_DIR` | `./.data/pg` | Persistent pglite data directory |
+| `NODE_ENV` | — | `production` enables Secure cookies + CSP |
+| `RATE_LIMIT_MAX` | `100` | Requests/min per IP |
+| `ASSET_DIR` | `./uploads` | Where uploaded assets are written |
+| `PUBLIC_SITE_URL` | — | Absolute site origin for canonical URLs / sitemap |
+| `ASSET_BASE_URL` | — | CDN origin prepended to `/uploads/...` on publish |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `GITHUB_REDIRECT_URI` | — | GitHub OAuth |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | — | Google OAuth |
+
+For production Postgres, swap the pglite driver in
+[`apps/api/src/db/client.ts`](apps/api/src/db/client.ts) for `postgres-js` and
+point it at `DATABASE_URL`; the schema DDL and Drizzle queries are unchanged.
+
+---
+
+## Core concepts
+
+### Document model
+
+A page is a **normalized document**: a flat `Record<id, ComponentNode>` plus an
+ordered `rootIds` array. Parent/child links are by reference (`parentId` /
+`childIds`), so any node is looked up, moved, or updated in O(1) without walking a
+nested tree.
+
+```ts
+interface ComponentNode {
+  id: string;                 // uuid v4
+  type: ComponentType;        // 'Container' | 'Heading' | … (35 types)
+  props: Record<string, unknown>;
+  styles: StyleMap;           // base (desktop) inline styles
+  responsive?: { tablet?: StyleMap; mobile?: StyleMap };  // overrides
+  parentId: string | null;    // null = canvas root
+  childIds: string[];
+  order: number;
+}
+```
+
+Every mutation is a **pure function** (`addNode`, `moveNode`, `updateNode`,
+`removeNode`, `setNodeStyles` in [`utils/tree.ts`](apps/web/src/utils/tree.ts));
+the Zustand store is a thin wrapper that routes them through one `commit` helper
+for undo/redo. Anything crossing a trust boundary (localStorage, JSON import) is
+validated with a Zod schema (`safeParseDocument`) first.
 
 ### Responsive model
 
-- A node's base `styles` is the **desktop** layer; `responsive.tablet` /
-  `responsive.mobile` hold overrides (Phase 1 documents remain valid unchanged).
-- `resolveStyles(node, breakpoint)` cascades so smaller breakpoints inherit
-  larger ones (`mobile ← tablet ← desktop`) — i.e. a value set only on desktop
-  still applies on tablet/mobile ("falls back to desktop when tablet not set").
-- `generateComponentCss(node, selector)` emits **mobile-first** output: the base
-  rule is the mobile-resolved styles, with `min-width: 768px`/`1440px` media
-  queries carrying only the properties that change.
-- The active `device` in the store doubles as the breakpoint being edited, so
-  the property panel authors overrides for whichever breakpoint is selected.
+The base `styles` is the **desktop** layer; `responsive.tablet`/`responsive.mobile`
+hold overrides. `resolveStyles(node, breakpoint)` cascades so smaller breakpoints
+inherit larger ones (`mobile ← tablet ← desktop`). `generateComponentCss` emits
+**mobile-first** CSS: the base rule is the mobile-resolved styles, with
+`min-width: 768px`/`1440px` media queries carrying only what changes.
 
-### Visual regression
+### One registry, two renderers
 
-Baselines live in `apps/web/e2e/visual.spec.ts-snapshots/` (committed).
-Regenerate after intentional UI changes:
+`COMPONENT_REGISTRY` ([`components/registry.ts`](packages/core/src/components/registry.ts))
+is the single source of truth for every component: category, sidebar metadata,
+default props/styles, editable fields, and a `describe()` returning a
+framework-agnostic `VNode`. The editor renders it to React; the publisher
+serializes it to HTML. Adding a component is a one-place change. Plugin components
+plug into the same lookup (`lookupSpec`) and pipeline, so they can only describe
+escaped structure — never inject raw HTML.
 
-```bash
-pnpm --filter @builder/web exec playwright test visual --update-snapshots
-```
+### Design tokens & themes
 
-## Phase 3 quality gate (QG3) — status ✅ PASSED
+Styles may reference tokens as `$colors.primary`; the resolver rewrites refs to
+`var(--colors-primary)`, and the active theme's tokens are emitted as `:root`
+variables. Switching preset/mode rewrites those variables, restyling everything
+live with no re-render of component styles.
 
-| Gate                                | Result                                          |
-| ----------------------------------- | ----------------------------------------------- |
-| History tests                       | ✅ `history.test.ts` (7)                         |
-| Clipboard + Duplicate tests         | ✅ `clipboard.test.ts` (7)                       |
-| Selection tests                     | ✅ `selection.test.ts` (6)                       |
-| Keyboard shortcuts (accessibility)  | ✅ `shortcuts.test.tsx` (5)                      |
-| E2E full workflow                   | ✅ `workflow.spec.ts` (2)                        |
-| Lint / typecheck / build / bundle   | ✅ 76 unit tests, ~92% cov, ~84 KB gzip          |
+### Publish pipeline
 
-### Editing model
+`renderPage(page, opts)` produces a single self-contained HTML document with
+inlined critical CSS (no blocking stylesheet), token variables, keyframes,
+`loading="lazy"` images, full SEO tags + JSON-LD, and optional GA4. The
+`BuildPipeline` ([`renderer/src/pipeline.ts`](packages/renderer/src/pipeline.ts))
+adds `validate → optimizeAssets → generateHTML/CSS → buildSite → deploy`, with
+deployment abstracted behind a pluggable `Deployer`.
 
-- **Undo/redo** ([`utils/history.ts`](apps/web/src/utils/history.ts)): the
-  command pattern over immutable document snapshots (`past` / `present` /
-  `future`). The store funnels every mutation through one `commit` helper;
-  `beginBatch`/`endBatch` coalesce related changes into a single undo step, and
-  history is capped at 50 (`DEFAULT_HISTORY_LIMIT`, configurable via
-  `historyLimit`).
-- **Clipboard** ([`utils/clipboard.ts`](apps/web/src/utils/clipboard.ts)):
-  `serializeSelection` → `ClipboardData`, validated on paste with Zod;
-  `pasteComponents` regenerates every id so paste/duplicate never collide.
-  `clipboardIO` prefers the OS clipboard and mirrors to localStorage for
-  cross-tab paste and headless/test contexts.
-- **Selection**: `selectedIds` (multi) + `selectedId` (primary). Cmd/Ctrl+Click
-  toggles, Shift+Click range-selects (DFS order), Cmd+A selects siblings.
-- **Keyboard** ([`hooks/useKeyboardShortcuts.ts`](apps/web/src/hooks/useKeyboardShortcuts.ts)):
-  undo/redo, copy/cut/paste, duplicate, delete, escape, arrow-key nudge (1px /
-  Shift 10px). Suppressed while a form field is focused (Escape still blurs).
+---
 
-### Accessibility
+## Component library
 
-Toolbar and tree controls carry `aria-label`/`aria-pressed`; the layers tree
-uses `role="tree"`/`treeitem` with `aria-expanded`/`aria-selected`; every
-shortcut works without a mouse (covered by `shortcuts.test.tsx`).
+35 components across 7 categories. Container types (bold) accept children;
+everything else is a leaf described by a shared `VNode`.
 
-### Deferred within earlier phases
+| Category | Components |
+| -------- | --------- |
+| Layout | **Container**, **Grid**, **Flex**, Divider, Spacer |
+| Typography | Heading, Text, Paragraph, Quote, List |
+| Media | Image, Video, Icon, Avatar |
+| Forms | **Form**, Input, Textarea, Select, Checkbox, Radio, Button |
+| Navigation | **Navbar**, Link, Breadcrumb, Pagination |
+| Data | **Card**, Table, Badge, Progress, Accordion, Tabs |
+| Feedback | Alert, Toast, Modal, Tooltip |
 
-- Drag-to-resize spacing on component edges (spec 2.5) and marquee/box-select
-  (spec 3.5) — spacing uses four-side preset controls; selection is via
-  click/Cmd/Shift and the layers tree.
-- Tree drag-to-reorder (spec 3.6) — reordering is currently done by dragging on
-  the canvas (drop-at-index); tree rows support select + visibility/lock.
+Modal/Tabs/Accordion/Toast/Tooltip currently render as faithful **static
+structures** (e.g. Accordion uses native `<details>`, Tabs shows the first panel,
+Tooltip uses CSS `:hover`); stateful runtime behavior is a later enhancement.
 
-## Phase 4 quality gate (QG4) — status ✅ PASSED
+---
 
-| Gate                                  | Result                                             |
-| ------------------------------------- | -------------------------------------------------- |
-| API tests (auth, CRUD, assets)        | ✅ `api.test.ts` (7, incl. full-journey integration) |
-| Security (SQLi, XSS, CSRF, rate limit)| ✅ `security.test.ts` (7)                           |
-| Unit (OAuth, storage, slug)           | ✅ `units.test.ts` (6)                              |
-| Authorization enforcement             | ✅ owner/editor/viewer + cross-user isolation       |
-| Lint / typecheck                      | ✅ 0 errors; ~86% API coverage                      |
+## API reference
 
-Run the API gate:
+All routes are JSON. Mutating requests require a session cookie **and** a CSRF
+token (`GET /api/auth/csrf` → send the value back in the `x-csrf-token` header).
+Rate limited to 100 req/min/IP. Errors: `401` unauthenticated, `403` forbidden /
+CSRF, `404` not found / not a member, `400` invalid body, `429` rate limited.
 
-```bash
-pnpm --filter @builder/api test        # 20 tests, in-memory pglite via app.inject
-pnpm --filter @builder/api typecheck
-pnpm --filter @builder/api dev         # starts the server (file-backed pglite)
-```
+| Method | Path | Auth | Purpose |
+| ------ | ---- | ---- | ------- |
+| GET | `/health` | — | Liveness |
+| GET | `/api/auth/csrf` | — | Issue CSRF double-submit token |
+| POST | `/api/auth/login/dev` | — | Dev credential login (disabled in prod) |
+| POST | `/api/auth/logout` | session | End session |
+| GET | `/api/auth/me` | session | Current user |
+| GET | `/api/auth/:provider` | — | Start GitHub/Google OAuth |
+| GET | `/api/auth/:provider/callback` | — | OAuth callback → session |
+| GET | `/api/projects` | session | List owned + shared projects |
+| POST | `/api/projects` | session | Create project |
+| GET | `/api/projects/:id` | member | Get project |
+| PUT | `/api/projects/:id` | editor | Update project |
+| DELETE | `/api/projects/:id` | owner | Delete project |
+| GET | `/api/projects/:id/pages` | member | List pages |
+| POST | `/api/projects/:id/pages` | editor | Create page |
+| GET | `/api/pages/:id` | member | Get page (with components) |
+| PUT | `/api/pages/:id` | editor | Save page (last-write-wins) |
+| DELETE | `/api/pages/:id` | editor | Delete page |
+| POST | `/api/assets/upload` | editor | Multipart upload (type/size validated) |
+| GET | `/api/assets/:id` | member | Get asset metadata |
+| DELETE | `/api/assets/:id` | editor | Delete asset |
+| GET | `/api/projects/:id/members` | member | List members |
+| POST | `/api/projects/:id/members` | owner | Invite by email + role |
+| DELETE | `/api/projects/:id/members/:userId` | owner | Remove member |
+| POST | `/api/pages/:id/publish` | editor | Render + store static site |
+| POST | `/api/pages/:id/preview-token` | editor | Mint a temporary preview token |
+| GET | `/sites/:slug` | public | Serve a published site |
+| GET | `/preview/:token` | public | Serve a live token preview |
 
-### Backend notes
+Roles: **owner** (project creator, full control incl. delete + member management),
+**editor** (read/write pages & assets), **viewer** (read-only). The project owner
+always has full access; other users are authorized via `project_members`.
 
-- **No external services needed to run or test.** The API uses **pglite**
-  (Postgres compiled to WASM) as its Drizzle driver, so `createDb()` spins up a
-  real Postgres in-process. Tests build the app around an ephemeral in-memory DB
-  and drive it with `app.inject()` — no network, no server, no fixtures.
-- **Auth** ([`auth/session.ts`](apps/api/src/auth/session.ts)) is the Lucia model
-  implemented over Drizzle: a random token in an HTTP-only cookie, only its
-  SHA-256 hash stored server-side. OAuth start/callback for GitHub & Google is
-  wired ([`auth/oauth.ts`](apps/api/src/auth/oauth.ts)); the dev credential login
-  substitutes for a live provider in tests.
-- **Security**: parameterized queries (Drizzle) neutralize SQL injection; JSON
-  responses + helmet `nosniff` keep script payloads inert; CSRF uses a
-  double-submit cookie; `@fastify/rate-limit` enforces 100 req/min per IP.
-- **Cloud auto-save** ([`api/cloudSaver.ts`](apps/web/src/api/cloudSaver.ts)):
-  debounced (2s), `saving`/`saved`/`error` states, sends the last-known
-  `updatedAt` so the server applies last-write-wins.
+---
 
-### Deferred within Phase 4
+## Testing & quality gates
 
-- OAuth requires real provider secrets (`GITHUB_/GOOGLE_CLIENT_ID|SECRET|REDIRECT_URI`)
-  to complete the live `exchangeCode` flow; the URL builders + callback are
-  implemented and unit-tested.
-- Automatic WebP/AVIF transcoding + thumbnails (needs `sharp`), the asset-library
-  and profile UIs, and real-time WebSocket collaboration + activity log — the
-  data model and REST surface for sharing/assets are in place.
+Every phase must pass a mandatory gate before the next begins: all tests green,
+`tsc` zero errors, ESLint zero errors, coverage ≥ 80% on new code, and (from
+Phase 2) visual-regression snapshots.
 
-## Phase 5 quality gate (QG5) — status ✅ PASSED
+| Suite | Location | Count |
+| ----- | -------- | ----- |
+| Core unit | `packages/core/src/__tests__` | 28 |
+| Renderer unit | `packages/renderer/src/__tests__` | 18 |
+| API (unit + integration + security) | `apps/api/src/__tests__` | 23 |
+| Editor unit | `apps/web/src/__tests__` | 92 |
+| E2E + visual (Playwright) | `apps/web/e2e` | 15 |
 
-| Gate                                     | Result                                              |
-| ---------------------------------------- | --------------------------------------------------- |
-| Renderer unit (HTML/CSS/SEO/pipeline)    | ✅ `renderer.test.ts` (12)                           |
-| Publish API (serve site, preview token)  | ✅ `publish.test.ts` (3)                             |
-| Preview mode (toggle, device, live)      | ✅ `preview.test.tsx` (3)                            |
-| E2E publish workflow                     | ✅ `publish.spec.ts` (2) — real-browser responsive   |
-| Lint / typecheck (all 4 packages)        | ✅ 0 errors                                          |
+Coverage (statements): editor ~90%, API ~87%. E2E drag interactions use real
+pointer events (not `page.dragAndDrop`, which @dnd-kit ignores) and run with one
+retry to absorb rare pointer-contention flakes under parallel workers.
 
-Run the publish flow:
+Run the full gate:
 
 ```bash
-pnpm --filter @builder/renderer test           # generator unit tests
-pnpm --filter @builder/api test                # incl. publish + preview routes
-pnpm --filter @builder/web e2e -- publish       # build → preview → verify responsive
+pnpm lint
+pnpm typecheck
+pnpm test                                   # or: turbo run test
+pnpm --filter @builder/web e2e
 ```
 
-### Publish notes
+---
 
-- **The preview *is* the publish output.** In-editor preview renders the current
-  document through `@builder/renderer` into an `<iframe srcDoc>` — byte-for-byte
-  what `POST /api/pages/:id/publish` stores and serves at `/sites/:slug`. The
-  QG5 E2E drives the editor, opens preview, and asserts the grid is 3 columns on
-  desktop and 1 on mobile inside the real rendered frame.
-- **Performance-by-construction.** Output is a single self-contained HTML file
-  with inlined critical CSS (no blocking stylesheet request), `loading="lazy"`
-  images, semantic tags, `lang`, alt-text validation, and full meta/JSON-LD —
-  aimed at the Lighthouse targets. (Running Lighthouse itself needs a hosted URL
-  and is out of scope for the local gate.)
-- **Deployment** is abstracted behind a `Deployer` interface
-  ([pipeline.ts](packages/renderer/src/pipeline.ts)); the default is a pure
-  no-op that reports the file set. Vercel/Netlify adapters + custom domains/SSL
-  and cache invalidation are env-configured deployment concerns, deferred.
+## Per-phase quality gates
 
-### Deferred within Phase 5
+### QG1 — MVP Editor ✅
 
-- Live Lighthouse/TTFB/LCP measurement (needs a deployed URL).
-- Vercel/Netlify deploy adapters, custom domain + SSL provisioning, and CDN
-  cache invalidation — the build pipeline and `Deployer` seam are in place.
+| Gate | Result |
+| ---- | ------ |
+| Unit (Vitest) | ✅ core CRUD/render/persistence |
+| E2E | ✅ `mvp.spec.ts` (build page, persist on refresh) |
+| ESLint `strictTypeChecked` | ✅ 0 errors |
+| TypeScript `strict` | ✅ 0 errors (`noUncheckedIndexedAccess`) |
+| Coverage ≥ 80% | ✅ |
+| Bundle < 200 KB gzip | ✅ |
 
-## Phase 6 quality gate (QG6) — status ✅ PASSED
+**Drop-at-index** is implemented via thin `DropSlot` droppables interleaved
+between children, showing a placeholder line at the exact insertion point; the
+container body still catches drops on padding/gaps.
 
-| Gate                                    | Result                                            |
-| --------------------------------------- | ------------------------------------------------- |
-| Tokens + theme system                   | ✅ `tokens.test.ts` (8)                            |
-| Animation system + timing               | ✅ `animation.test.ts` (6)                         |
-| Component registry (renders 34)         | ✅ `registry.test.ts` (3)                          |
-| Editor render / tokens / theme / anim   | ✅ `componentLibrary.test.tsx` (4)                 |
-| Visual regression (gallery, light+dark) | ✅ `gallery.spec.ts` (2) — all 34 components       |
-| Lint / typecheck (all 4 packages)       | ✅ 0 errors                                        |
+### QG2 — Layout Engine ✅
 
-### Architecture
+| Gate | Result |
+| ---- | ------ |
+| Layout functional tests | ✅ `layout.test.tsx` |
+| Responsive values | ✅ `responsive.test.ts` |
+| E2E responsive build | ✅ `responsive.spec.ts` |
+| Visual regression (per breakpoint) | ✅ `visual.spec.ts` (desktop/tablet/mobile) |
+| Performance (50-component resolve < 50 ms) | ✅ `performance.test.ts` |
 
-- **One registry, two renderers.** `COMPONENT_REGISTRY`
-  ([registry.ts](packages/core/src/components/registry.ts)) is the single source
-  of truth: each component declares its category, defaults, editable fields, and
-  a `describe()` that returns a framework-agnostic `VNode`. The editor renders it
-  to React and the publisher serializes it to HTML — so a new component is added
-  in exactly one place. Container types render children (with drop slots); the
-  four Phase 1 leaves keep bespoke interactive rendering.
-- **Design tokens** ([tokens/index.ts](packages/core/src/tokens/index.ts)):
-  styles reference `$colors.primary`; the resolver rewrites refs to
-  `var(--colors-primary)` and the active theme's tokens are emitted as `:root`
-  variables, so switching preset/mode (Topbar) restyles everything live.
-- **Animations** ([animation/index.ts](packages/core/src/animation/index.ts)):
-  presets compile to `@keyframes` + resolved `animation-*` properties with
-  per-index stagger — no runtime JS needed for on-load animations.
+### QG3 — History & UX ✅
 
-### Deferred within Phase 6
+| Gate | Result |
+| ---- | ------ |
+| History | ✅ `history.test.ts` |
+| Clipboard + Duplicate | ✅ `clipboard.test.ts` |
+| Selection | ✅ `selection.test.ts` |
+| Keyboard / accessibility | ✅ `shortcuts.test.tsx` |
+| E2E full workflow | ✅ `workflow.spec.ts` |
 
-- A full custom-token editor UI (preset + light/dark switching ships; per-token
-  editing is API/registry-ready but not surfaced) and Google-Fonts/variable-font
-  management UI (upload already exists via the Phase 4 asset API).
-- Interactive runtime behavior for Modal/Tabs/Accordion/Toast/Tooltip — these
-  render as faithful static structures (Tabs shows the first panel, Accordion
-  uses native `<details>`, Tooltip uses CSS `:hover`); wiring stateful behavior
-  is a later enhancement.
+Undo/redo is the command pattern over immutable snapshots (`past`/`present`/
+`future`) with `beginBatch`/`endBatch` coalescing and a 50-step cap. Clipboard
+regenerates every id on paste; `clipboardIO` mirrors to localStorage for cross-tab
+paste. Toolbar/tree controls carry ARIA; the layers tree uses `role="tree"`.
 
-## Phase 7 quality gate (QG7) — status ✅ PASSED
+### QG4 — Backend & Auth ✅
 
-| Gate                                     | Result                                              |
-| ---------------------------------------- | --------------------------------------------------- |
-| Plugin / data / forms / analytics engine | ✅ `core/phase7.test.ts` (11)                        |
-| Renderer data-bind / form / nav / GA4    | ✅ `renderer/phase7.test.ts` (6)                     |
-| Editor plugins + multi-page              | ✅ `web/phase7.test.tsx` (5)                         |
-| E2E multi-page                           | ✅ `multipage.spec.ts` (1)                           |
-| Security: XSS in dynamic content         | ✅ escaped via the VNode/`escapeHtml` pipeline       |
-| Security: form validation + honeypot     | ✅ `validateForm` + hidden honeypot field           |
-| Lint / typecheck (all 4 packages)        | ✅ 0 errors                                          |
+| Gate | Result |
+| ---- | ------ |
+| API (auth, CRUD, assets, full journey) | ✅ `api.test.ts` |
+| Security (SQLi, XSS, CSRF, rate limit) | ✅ `security.test.ts` |
+| Unit (OAuth, storage, slug) | ✅ `units.test.ts` |
+| Publish routes | ✅ `publish.test.ts` |
+| Authorization (owner/editor/viewer + isolation) | ✅ |
 
-### Architecture
+Sessions store only the SHA-256 hash of an HTTP-only token. Drizzle
+parameterizes all queries (SQLi-safe); helmet `nosniff` + JSON responses keep
+payloads inert; CSRF is a double-submit cookie.
 
-- **Plugins are first-class components.** A `PluginRegistry`
-  ([plugins/index.ts](packages/core/src/plugins/index.ts)) collects plugin
-  `ComponentDefinition`s and lifecycle hooks; `lookupSpec` resolves built-ins
-  then plugins, so plugin components appear in the sidebar and render through the
-  exact same escaped VNode pipeline — a plugin can only describe structure, never
-  inject raw HTML (the data-level half of the sandbox model; iframe isolation of
-  plugin *code* is the deferred runtime half).
-- **Dynamic data** ([data/index.ts](packages/core/src/data/index.ts)): CMS
-  collections + `{{path}}` templates + `showIf` conditionals + `repeat` lists,
-  all resolved at render into escaped output.
-- **Multi-page**: the store keeps a document per page and swaps on switch; the
-  renderer's `generateNav` auto-links every page.
-- **Forms** ([forms/index.ts](packages/core/src/forms/index.ts)): shared
-  `validateForm` (required/email/length/number/pattern) + honeypot; the `Form`
-  component renders a `<form>` with the hidden honeypot and submission config.
+### QG5 — Preview & Publish ✅
 
-### Deferred within Phase 7
+| Gate | Result |
+| ---- | ------ |
+| Renderer (HTML/CSS/SEO/pipeline) | ✅ `renderer.test.ts` |
+| Publish API + preview token | ✅ `publish.test.ts` |
+| Preview mode | ✅ `preview.test.tsx` |
+| E2E publish workflow (real-browser responsive) | ✅ `publish.spec.ts` |
 
-- Iframe sandbox for plugin *code* execution, hot-reload, and a plugin
-  marketplace UI (the registry, hooks, and data-level isolation ship).
-- CMS authoring UI, REST-endpoint binding UI, page templates + transitions, and
-  the analytics dashboard (the underlying engines + render output ship and are
-  tested).
-```
+The in-editor preview iframe renders the exact same output as `publish`, so the
+E2E asserts the published grid is 3 columns on desktop and 1 on mobile in a real
+browser.
+
+### QG6 — Components & Themes ✅
+
+| Gate | Result |
+| ---- | ------ |
+| Tokens + theme | ✅ `tokens.test.ts` |
+| Animation + timing | ✅ `animation.test.ts` |
+| Registry renders all components | ✅ `registry.test.ts` |
+| Editor render / tokens / theme / anim | ✅ `componentLibrary.test.tsx` |
+| Visual regression (gallery, light + dark) | ✅ `gallery.spec.ts` (all components) |
+
+### QG7 — Advanced Features ✅
+
+| Gate | Result |
+| ---- | ------ |
+| Plugin / data / forms / analytics engines | ✅ `core/phase7.test.ts` |
+| Renderer data-bind / form / nav / GA4 | ✅ `renderer/phase7.test.ts` |
+| Editor plugins + multi-page | ✅ `web/phase7.test.tsx` |
+| E2E multi-page | ✅ `multipage.spec.ts` |
+| Security: XSS in dynamic content | ✅ escaped via the VNode/`escapeHtml` pipeline |
+| Security: form validation + honeypot | ✅ `validateForm` + hidden honeypot |
+
+Plugins contribute components + lifecycle hooks; `lookupSpec` resolves built-ins
+then plugins. Dynamic data resolves CMS `{{templates}}`, `showIf` conditionals,
+and `repeat` lists into escaped output. Multi-page keeps a document per page and
+`generateNav` auto-links them.
+
+---
+
+## Roadmap / deferred work
+
+Consciously out of scope so far, with the enabling architecture already in place:
+
+- **Editing UX:** drag-to-resize spacing on component edges, marquee/box-select,
+  tree drag-to-reorder (reordering works today via canvas drop-at-index).
+- **Backend:** live GitHub/Google OAuth needs provider secrets (flow + callback
+  are implemented and unit-tested); `sharp` WebP/AVIF transcoding + thumbnails;
+  the asset-library, profile, and CMS-authoring UIs; real-time WebSocket
+  collaboration + activity log.
+- **Publish:** Vercel/Netlify deploy adapters, custom domains + SSL, CDN cache
+  invalidation (the `Deployer` seam + build pipeline are in place); live
+  Lighthouse/TTFB/LCP measurement (needs a hosted URL).
+- **Components/themes:** a full custom-token editor UI (preset + light/dark
+  switching ships), Google-Fonts/variable-font management UI, and stateful runtime
+  behavior for Modal/Tabs/Accordion/Toast/Tooltip.
+- **Plugins:** iframe sandbox for plugin *code* execution, hot-reload, and a
+  plugin marketplace UI (the registry, hooks, and data-level escaping ship).
