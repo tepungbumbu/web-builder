@@ -19,7 +19,13 @@ export interface ApiPage {
   components: BuilderDocument;
   updatedAt: string;
 }
-
+export interface ApiCustomComponent {
+  id: string;
+  name: string;
+  icon: string;
+  /** A serialized subtree (see `ClipboardData` in `utils/clipboard.ts`). */
+  definition: unknown;
+}
 /** Thrown when the API responds with a non-2xx status. */
 export class ApiError extends Error {
   constructor(
@@ -40,8 +46,10 @@ export class ApiClient {
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = {};
     if (method !== 'GET') {
-      headers['content-type'] = 'application/json';
       headers['x-csrf-token'] = await this.ensureCsrf();
+      // Fastify's JSON parser rejects a declared JSON content-type with no
+      // body (e.g. a bodyless DELETE), so only set it when there is one.
+      if (body !== undefined) headers['content-type'] = 'application/json';
     }
     const res = await fetch(`${this.baseUrl}${path}`, {
       method,
@@ -100,4 +108,30 @@ export class ApiClient {
       updatedAt,
     });
   }
+  deletePage(pageId: string) {
+    return this.request<{ ok: true }>('DELETE', `/api/pages/${pageId}`);
+  }
+
+  listCustomComponents(projectId: string) {
+    return this.request<{ customComponents: ApiCustomComponent[] }>(
+      'GET',
+      `/api/projects/${projectId}/custom-components`,
+    );
+  }
+  createCustomComponent(projectId: string, name: string, icon: string, definition: unknown) {
+    return this.request<{ customComponent: ApiCustomComponent }>(
+      'POST',
+      `/api/projects/${projectId}/custom-components`,
+      { name, icon, definition },
+    );
+  }
+  updateCustomComponent(id: string, patch: { name?: string; icon?: string; definition?: unknown }) {
+    return this.request<{ customComponent: ApiCustomComponent }>('PUT', `/api/custom-components/${id}`, patch);
+  }
+  deleteCustomComponent(id: string) {
+    return this.request<{ ok: true }>('DELETE', `/api/custom-components/${id}`);
+  }
 }
+
+/** The editor's singleton API client (relative base URL; see vite dev proxy). */
+export const apiClient = new ApiClient();

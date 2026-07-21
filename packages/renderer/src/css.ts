@@ -20,7 +20,7 @@ img{max-width:100%;height:auto}
 a{color:inherit}`;
 
 /** Resolve `$token` refs to CSS vars in a node's base + responsive styles. */
-function resolveNodeTokens(node: ComponentNode): ComponentNode {
+export function resolveNodeTokens(node: ComponentNode): ComponentNode {
   const resolved: ComponentNode = {
     ...node,
     styles: resolveStyleTokens(node.styles, resolveRefsToVars),
@@ -35,15 +35,25 @@ function resolveNodeTokens(node: ComponentNode): ComponentNode {
 }
 
 /**
- * Generate the full stylesheet for a document: reset + component base styles +
- * each node's token-resolved responsive rules (targeted by `[data-cid]`).
+ * Generate just the per-node mobile-first responsive rules (targeted by
+ * `[data-cid]`) — the piece that varies per document. Split out from
+ * {@link generateCss} so callers that ship the reset/base CSS separately
+ * (e.g. the multi-file static export) don't have to duplicate this loop.
  */
-export function generateCss(doc: BuilderDocument): string {
-  const blocks = [RESET_CSS, BASE_COMPONENT_CSS];
+export function generateResponsiveCss(doc: BuilderDocument): string {
+  const blocks: string[] = [];
   for (const node of Object.values(doc.nodes)) {
     if (node.props.hidden === true) continue;
     const rule = generateComponentCss(resolveNodeTokens(node), `[data-cid="${node.id}"]`);
     if (rule) blocks.push(rule);
   }
   return blocks.join('\n\n');
+}
+
+/**
+ * Generate the full stylesheet for a document: reset + component base styles +
+ * each node's token-resolved responsive rules (targeted by `[data-cid]`).
+ */
+export function generateCss(doc: BuilderDocument): string {
+  return [RESET_CSS, BASE_COMPONENT_CSS, generateResponsiveCss(doc)].filter(Boolean).join('\n\n');
 }

@@ -69,6 +69,23 @@ export const pages = pgTable(
   (t) => [unique('pages_project_slug').on(t.projectId, t.slug)],
 );
 
+/**
+ * A user-defined reusable component (spec: no-code custom components).
+ * `definition` holds a serialized subtree (the same shape as clipboard data:
+ * a flat list of `ComponentNode`s) that gets cloned with fresh ids wherever
+ * it's dropped in the editor.
+ */
+export const customComponents = pgTable('custom_components', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 255 }).notNull(),
+  icon: varchar('icon', { length: 16 }).notNull().default('⬚'),
+  definition: jsonb('definition').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Uploaded assets (images, video, fonts) belonging to a project. */
 export const assets = pgTable('assets', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -125,5 +142,6 @@ export const previewTokens = pgTable('preview_tokens', {
 export type User = typeof users.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Page = typeof pages.$inferSelect;
+export type CustomComponent = typeof customComponents.$inferSelect;
 export type Asset = typeof assets.$inferSelect;
 export type ProjectMember = typeof projectMembers.$inferSelect;

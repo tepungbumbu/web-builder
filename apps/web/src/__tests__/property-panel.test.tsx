@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { useEditorStore } from '../stores/editorStore.js';
 import { PropertyPanel } from '../components/PropertyPanel.js';
 
@@ -43,12 +43,50 @@ describe('Property Panel', () => {
     expect(store().document.nodes[id]?.styles.fontSize).toBe('22px');
   });
 
-  it('deletes the selected component', () => {
+  it('deletes the selected component after confirming', async () => {
     const id = store().addComponent('Button', null);
     store().selectComponent(id);
     const { container } = render(<PropertyPanel />);
     const del = container.querySelector('[data-action="delete"]')!;
     fireEvent.click(del);
-    expect(store().document.nodes[id]).toBeUndefined();
+    // Deleting now asks for confirmation before mutating the document.
+    expect(store().document.nodes[id]).toBeDefined();
+    const confirmOk = container.querySelector('[data-action="confirm-ok"]')!;
+    fireEvent.click(confirmOk);
+    // The confirm/delete path is async (the dialog resolves a promise), so
+    // the store mutation lands a tick after the click.
+    await waitFor(() => expect(store().document.nodes[id]).toBeUndefined());
+  });
+
+  it('cancels delete without mutating the document', () => {
+    const id = store().addComponent('Button', null);
+    store().selectComponent(id);
+    const { container } = render(<PropertyPanel />);
+    const del = container.querySelector('[data-action="delete"]')!;
+    fireEvent.click(del);
+    const cancel = container.querySelector('[data-action="confirm-cancel"]')!;
+    fireEvent.click(cancel);
+    expect(store().document.nodes[id]).toBeDefined();
+  });
+
+  it('collapses and expands from the empty state', () => {
+    const { container } = render(<PropertyPanel />);
+    fireEvent.click(container.querySelector('[data-action="collapse-right-panel"]')!);
+    expect(screen.queryByText(/select a component/i)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-action="expand-right-panel"]')).toBeInTheDocument();
+
+    fireEvent.click(container.querySelector('[data-action="expand-right-panel"]')!);
+    expect(screen.getByText(/select a component/i)).toBeInTheDocument();
+  });
+
+  it('collapses and expands while a component is selected', () => {
+    const id = store().addComponent('Heading', null);
+    store().selectComponent(id);
+    const { container } = render(<PropertyPanel />);
+    fireEvent.click(container.querySelector('[data-action="collapse-right-panel"]')!);
+    expect(container.querySelector('[data-property-panel]')).not.toBeInTheDocument();
+
+    fireEvent.click(container.querySelector('[data-action="expand-right-panel"]')!);
+    expect(screen.getByText('Heading')).toBeInTheDocument();
   });
 });

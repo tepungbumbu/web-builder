@@ -12,13 +12,13 @@ import { SPACING_PRESETS } from '@builder/core';
 import { asText } from '../utils/strings.js';
 
 const inputClass =
-  'w-full rounded border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-blue-400';
+  'w-full rounded border border-slate-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
 
 /** A labelled control row. */
 export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="mb-3 block">
-      <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
         {label}
       </span>
       {children}
@@ -90,7 +90,7 @@ export function ButtonGroupRow({
             className={`rounded border px-2 py-1 text-xs ${
               value === opt.value
                 ? 'border-blue-600 bg-blue-600 text-white'
-                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             {opt.label}
@@ -191,7 +191,7 @@ export function GridTemplateEditor({
         {tracks.map((track, i) => (
           <div key={i} className="flex items-center gap-1">
             <input
-              className="w-full rounded border border-slate-200 px-2 py-1 text-xs outline-none focus:border-blue-400"
+              className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               data-track={i}
               value={track}
               onChange={(e) => {
@@ -202,7 +202,7 @@ export function GridTemplateEditor({
               type="button"
               data-track-remove={i}
               title="Remove track"
-              className="rounded border border-slate-200 px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+              className="rounded border border-slate-200 px-2 py-1 text-xs text-red-600 hover:bg-red-50 dark:border-slate-700 dark:text-red-400 dark:hover:bg-red-950"
               onClick={() => {
                 commit(tracks.filter((_, j) => j !== i));
               }}
@@ -214,7 +214,7 @@ export function GridTemplateEditor({
         <button
           type="button"
           data-track-add
-          className="rounded border border-dashed border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
+          className="rounded border border-dashed border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
           onClick={() => {
             commit([...tracks, '1fr']);
           }}
@@ -258,7 +258,7 @@ export function SpacingRow({
             key={side}
             title={`${prop} ${side.toLowerCase()}`}
             data-side={`${prop}-${side.toLowerCase()}`}
-            className="rounded border border-slate-200 px-1 py-1 text-xs outline-none focus:border-blue-400"
+            className="rounded border border-slate-200 bg-white px-1 py-1 text-xs outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             value={sideValue(side)}
             onChange={(e) => {
               onChange({ [`${prop}${side}`]: e.target.value });
@@ -275,7 +275,7 @@ export function SpacingRow({
       <button
         type="button"
         data-spacing-all={prop}
-        className="mt-1 text-[11px] text-blue-600 hover:underline"
+        className="mt-1 text-[11px] text-blue-600 hover:underline dark:text-blue-400"
         onClick={() => {
           // Apply the top value to all four sides.
           const all = sideValue('Top');

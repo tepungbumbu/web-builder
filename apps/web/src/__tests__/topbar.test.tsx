@@ -39,4 +39,30 @@ describe('Topbar', () => {
     expect(container.querySelector('[data-action="import"]')).toBeInTheDocument();
     expect(container.querySelector('[data-action="export"]')).toBeInTheDocument();
   });
+
+  it('exports a static code zip locally, with no network calls', () => {
+    vi.useFakeTimers();
+    const createUrl = vi.fn(() => 'blob:mock');
+    const revokeUrl = vi.fn();
+    vi.stubGlobal('URL', { ...URL, createObjectURL: createUrl, revokeObjectURL: revokeUrl });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    useEditorStore.getState().addComponent('Heading', null);
+    const { container } = render(<Topbar />);
+    fireEvent.click(container.querySelector('[data-action="export-code"]')!);
+    vi.runOnlyPendingTimers();
+
+    expect(createUrl).toHaveBeenCalledOnce();
+    expect(clickSpy).toHaveBeenCalledOnce();
+    expect(revokeUrl).toHaveBeenCalledOnce();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    clickSpy.mockRestore();
+    fetchSpy.mockRestore();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 });

@@ -128,6 +128,27 @@ export const COMPONENT_REGISTRY: Record<ComponentType, ComponentSpec> = {
     contentFields: [],
     describe: () => el('div', { className: 'bld-spacer', attrs: { 'aria-hidden': 'true' } }),
   },
+  Hero: {
+    category: 'Layout',
+    label: 'Hero',
+    icon: '▢',
+    description: 'A flexible banner section that holds other components (e.g. heading + image).',
+    containerTag: 'section',
+    defaultProps: {},
+    defaultStyles: {
+      display: 'flex',
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: '32px',
+      padding: '64px 48px',
+      minHeight: '280px',
+      backgroundColor: '$colors.surface',
+      borderRadius: '12px',
+    },
+    contentFields: [],
+  },
 
   // ── Typography ──────────────────────────────────────────────────────────
   Heading: {
@@ -136,7 +157,7 @@ export const COMPONENT_REGISTRY: Record<ComponentType, ComponentSpec> = {
     icon: 'H',
     description: 'A title, rendered as an h1–h6.',
     defaultProps: { text: 'Heading', level: 1 },
-    defaultStyles: { fontSize: '32px', fontWeight: 700, color: '#0f172a', margin: '0' },
+    defaultStyles: { fontSize: '32px', fontWeight: 700, color: '$colors.text', margin: '0' },
     contentFields: [textField, { key: 'level', label: 'Level (1–6)', kind: 'number' }],
   },
   Text: {
@@ -145,7 +166,7 @@ export const COMPONENT_REGISTRY: Record<ComponentType, ComponentSpec> = {
     icon: '¶',
     description: 'A short run of text.',
     defaultProps: { text: 'Some descriptive text goes here.' },
-    defaultStyles: { fontSize: '16px', color: '#334155', lineHeight: '1.6', margin: '0' },
+    defaultStyles: { fontSize: '16px', color: '$colors.text', lineHeight: '1.6', margin: '0' },
     contentFields: [textField],
   },
   Paragraph: {

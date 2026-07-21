@@ -51,8 +51,8 @@ function TreeNode({
           isSelected
             ? 'bg-blue-600 text-white'
             : isHovered
-              ? 'bg-blue-50 text-slate-700'
-              : 'text-slate-600 hover:bg-slate-100'
+              ? 'bg-blue-50 text-slate-700 dark:bg-blue-950 dark:text-slate-200'
+              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
         }`}
       >
         <button
@@ -136,13 +136,13 @@ export function ComponentTree() {
   };
 
   return (
-    <div className="flex flex-col border-t border-slate-200" data-component-tree>
-      <h2 className="px-3 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+    <div className="flex flex-col border-t border-slate-200 dark:border-slate-700" data-component-tree>
+      <h2 className="px-3 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
         Layers
       </h2>
       <div role="tree" aria-label="Component layers" className="flex flex-col gap-0.5 overflow-auto p-2">
         {rootIds.length === 0 ? (
-          <p className="px-1 text-xs text-slate-400">No components yet.</p>
+          <p className="px-1 text-xs text-slate-400 dark:text-slate-500">No components yet.</p>
         ) : (
           rootIds.map((id) => (
             <TreeNode key={id} id={id} depth={0} collapsed={collapsed} toggleCollapse={toggleCollapse} />

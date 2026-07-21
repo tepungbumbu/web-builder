@@ -6,16 +6,18 @@ and a plugin + dynamic-data layer. Built as a **pnpm + Turborepo monorepo** in
 seven phases, each gated by a mandatory quality bar (tests, types, lint,
 coverage, visual regression).
 
-**Status:** Phases 1–7 complete. All quality gates pass.
+**Status:** Phases 1–7 complete, plus a round of post-7 editor-UX work (no-code
+custom components, confirm/toast feedback, collapsible panels — see
+[Since Phase 7](#since-phase-7--editor-ux-additions)). All quality gates pass.
 
 | Metric | Value |
 | ------ | ----- |
-| Unit tests | **161 passing** — core 28, renderer 18, api 23, web 92 |
+| Unit tests | **201 passing** — core 28, renderer 27, api 32, web 114 |
 | E2E tests (Playwright) | **15 passing** across 7 specs |
 | TypeScript | 0 errors, all 4 packages `strict` + `noUncheckedIndexedAccess` |
 | ESLint | 0 errors / 0 warnings (`strictTypeChecked` + `stylisticTypeChecked`) |
 | Editor bundle | ~95 KB JS + ~3 KB CSS (gzipped) |
-| Components | 35, across 7 categories |
+| Components | 36 built-in across 7 categories, plus unlimited user-created custom components |
 
 > Note: the original spec named the monorepo root `builder/`, but that directory
 > was already occupied by an unrelated GrapesJS project, so this monorepo lives
@@ -33,6 +35,7 @@ coverage, visual regression).
 - [Environment variables](#environment-variables)
 - [Core concepts](#core-concepts)
 - [Component library](#component-library)
+- [Since Phase 7 — editor UX additions](#since-phase-7--editor-ux-additions)
 - [API reference](#api-reference)
 - [Testing & quality gates](#testing--quality-gates)
 - [Per-phase quality gates](#per-phase-quality-gates)
@@ -113,11 +116,15 @@ web-builder/
 │   │       ├── components/       # Canvas, Sidebar, PropertyPanel/Controls,
 │   │       │                     #   ComponentRenderer, EditorWrapper, DropSlot,
 │   │       │                     #   ComponentTree, Topbar, PreviewCanvas,
-│   │       │                     #   ThemeStyle, PageManager
-│   │       ├── hooks/            # useAutosave, useKeyboardShortcuts
+│   │       │                     #   ThemeStyle, PageManager, AddCustomComponentMenu,
+│   │       │                     #   ConfirmDialog, ToastHost, CollapseToggle
+│   │       ├── hooks/            # useAutosave, useKeyboardShortcuts,
+│   │       │                     #   useBackendBootstrap, useConfirm
 │   │       ├── plugins/          # editor plugin registry singleton
-│   │       ├── stores/           # Zustand editor store (document + history + pages)
-│   │       ├── utils/            # tree ops, history, clipboard(+IO), dnd, strings
+│   │       ├── stores/           # Zustand editor store (document + history + pages
+│   │       │                     #   + custom components), toastStore
+│   │       ├── utils/            # tree ops, history, clipboard(+IO), dnd, strings,
+│   │       │                     #   customComponentDefinition
 │   │       └── __tests__/        # Vitest suites + setup
 │   └── api/                      # Fastify backend
 │       └── src/
@@ -125,10 +132,11 @@ web-builder/
 │           ├── db/               # schema.ts (Drizzle) + client.ts (pglite + DDL)
 │           ├── lib/              # validation.ts (Zod), storage.ts (assets)
 │           ├── middleware/       # guards.ts (requireAuth, authorizeProject)
-│           ├── routes/           # auth, projects, pages, assets, members, publish
+│           ├── routes/           # auth, projects, pages, assets, members, publish,
+│           │                     #   customComponents
 │           ├── app.ts            # Fastify factory (helmet, cookie, rate-limit, CSRF)
 │           ├── server.ts         # production entry (file-backed pglite)
-│           └── __tests__/        # api, security, publish, units + harness
+│           └── __tests__/        # api, security, publish, customComponents, units + harness
 └── packages/
     ├── core/                     # framework-agnostic shared engine
     │   └── src/
@@ -144,7 +152,8 @@ web-builder/
     │       ├── forms/            # validateField / validateForm + honeypot
     │       └── analytics/        # GA4 snippet + event tracking
     └── renderer/                 # static HTML/CSS/SEO generator
-        └── src/                  # html, css, seo, nav, page, pipeline, types
+        └── src/                  # html, css, seo, nav, page, pipeline,
+                                   #   staticExport (multi-file project export), types
 ```
 
 ### Package responsibilities
@@ -313,12 +322,12 @@ deployment abstracted behind a pluggable `Deployer`.
 
 ## Component library
 
-35 components across 7 categories. Container types (bold) accept children;
-everything else is a leaf described by a shared `VNode`.
+36 built-in components across 7 categories. Container types (bold) accept
+children; everything else is a leaf described by a shared `VNode`.
 
 | Category | Components |
 | -------- | --------- |
-| Layout | **Container**, **Grid**, **Flex**, Divider, Spacer |
+| Layout | **Container**, **Grid**, **Flex**, **Hero**, Divider, Spacer |
 | Typography | Heading, Text, Paragraph, Quote, List |
 | Media | Image, Video, Icon, Avatar |
 | Forms | **Form**, Input, Textarea, Select, Checkbox, Radio, Button |
@@ -329,6 +338,73 @@ everything else is a leaf described by a shared `VNode`.
 Modal/Tabs/Accordion/Toast/Tooltip currently render as faithful **static
 structures** (e.g. Accordion uses native `<details>`, Tabs shows the first panel,
 Tooltip uses CSS `:hover`); stateful runtime behavior is a later enhancement.
+
+An 8th category, **Custom**, holds no built-ins — it's where user-created
+[custom components](#since-phase-7--editor-ux-additions) appear in the sidebar.
+
+---
+
+## Since Phase 7 — editor UX additions
+
+A follow-up round of editor-UX work, built and tested the same way as the
+phases above (unit-tested, typed, linted) but not run through the formal
+per-phase gate ceremony below — so it's called out separately rather than
+folded into "Phase 7."
+
+**No-code custom components.** Anyone using the editor — no code required —
+can turn part of their page into a reusable block:
+
+- **Save selection as component**, capturing the selected node and its
+  children, or **start blank** from a Row/Column/Grid/Empty starter layout.
+- Saved components are persisted server-side (a new `custom_components` table,
+  scoped to a project) and show up in a dedicated **Custom** tab in the
+  sidebar, right alongside a **Default** tab holding the built-in library.
+- **Edit** a saved component to rename it, change its sidebar icon, or
+  **replace its saved content** with whatever's currently selected on the
+  canvas — without deleting and recreating it.
+- Dropping a custom component clones its saved subtree with fresh ids (the
+  same mechanism as copy/paste), so nesting and styles carry over exactly.
+
+Implementation-wise, a custom component is just a plugin-contributed
+`ComponentSpec` (category `'Custom'`) registered at runtime under a
+`custom/{id}` type — it flows through the exact same drag-and-drop, sidebar,
+and rendering pipeline as every built-in, with zero special-casing beyond
+resolving its saved subtree at drop time.
+
+**Confirm + feedback everywhere destructive.** Every delete and edit action —
+custom components, canvas components (via the property panel), and page
+deletion (via the top bar) — now asks "are you sure?" through a shared modal
+(`useConfirm`/`ConfirmDialog`) before mutating anything, and reports success or
+failure via an auto-dismissing toast (`toastStore`/`ToastHost`) for the
+actions that hit the network (saving/deleting a custom component).
+
+**Collapsible side panels.** Both the component palette (left) and the
+property panel (right) can be collapsed to a slim rail via a chevron toggle,
+freeing up canvas width, and expanded back with one click. Collapse state is
+local UI state (not persisted) via `CollapseToggle`.
+
+**Deterministic multi-file code export.** The Topbar's **Export Code** button
+generates a conventional static-site project — `index.html` (+ one HTML file
+per additional page), `css/main.css` + `css/components.css` +
+`css/responsive.css`, a minimal `js/main.js` + `js/utils.js`, and a `README.md`
+— zipped client-side (`utils/zip.ts`, a dependency-free STORE writer) and
+downloaded directly in the browser. It's built on
+[`generateStaticExport`](packages/renderer/src/staticExport.ts), which reuses
+the exact same HTML/CSS engine as `renderPage` (the single-file output behind
+`/publish`), just split across files instead of inlined. There's no AI/LLM
+involved and no backend round-trip — it runs entirely offline against the
+editor's in-memory document, so it works with no API key and no network call.
+
+**Editor-wide dark mode.** The Topbar's light/dark toggle (`themeMode`) now
+drives the editor's own UI chrome, not just the design tokens used for
+preview/export. Tailwind is configured with `darkMode: 'class'`; toggling
+flips a `dark` class on `<html>` (`App.tsx`), and every chrome
+surface — Sidebar, PropertyPanel, Canvas, Topbar, ComponentTree, dialogs,
+menus — carries matching `dark:` variants. The canvas artboard's background
+and grid lines are wired to the active theme's `--colors-background`/
+`--colors-border` CSS variables (the same ones `ThemeStyle` injects at
+`:root`), so the page being designed visually darkens along with the rest of
+the app instead of staying fixed white.
 
 ---
 
@@ -358,6 +434,10 @@ CSRF, `404` not found / not a member, `400` invalid body, `429` rate limited.
 | GET | `/api/pages/:id` | member | Get page (with components) |
 | PUT | `/api/pages/:id` | editor | Save page (last-write-wins) |
 | DELETE | `/api/pages/:id` | editor | Delete page |
+| GET | `/api/projects/:id/custom-components` | member | List a project's custom components |
+| POST | `/api/projects/:id/custom-components` | editor | Save a new custom component (name, icon, subtree) |
+| PUT | `/api/custom-components/:id` | editor | Rename, re-icon, or replace a custom component's content |
+| DELETE | `/api/custom-components/:id` | editor | Delete a custom component |
 | POST | `/api/assets/upload` | editor | Multipart upload (type/size validated) |
 | GET | `/api/assets/:id` | member | Get asset metadata |
 | DELETE | `/api/assets/:id` | editor | Delete asset |
@@ -384,9 +464,9 @@ Phase 2) visual-regression snapshots.
 | Suite | Location | Count |
 | ----- | -------- | ----- |
 | Core unit | `packages/core/src/__tests__` | 28 |
-| Renderer unit | `packages/renderer/src/__tests__` | 18 |
-| API (unit + integration + security) | `apps/api/src/__tests__` | 23 |
-| Editor unit | `apps/web/src/__tests__` | 92 |
+| Renderer unit | `packages/renderer/src/__tests__` | 27 |
+| API (unit + integration + security) | `apps/api/src/__tests__` | 32 |
+| Editor unit | `apps/web/src/__tests__` | 114 |
 | E2E + visual (Playwright) | `apps/web/e2e` | 15 |
 
 Coverage (statements): editor ~90%, API ~87%. E2E drag interactions use real

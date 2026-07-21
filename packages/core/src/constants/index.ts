@@ -15,6 +15,7 @@ export const COMPONENT_TYPES = [
   'Flex',
   'Divider',
   'Spacer',
+  'Hero',
   // Typography
   'Heading',
   'Text',
@@ -65,6 +66,7 @@ export const COMPONENT_CATEGORIES = [
   'Navigation',
   'Data',
   'Feedback',
+  'Custom',
 ] as const;
 
 /** A component category. */
@@ -81,6 +83,7 @@ export const CONTAINER_TYPES: ReadonlySet<ComponentType> = new Set([
   'Card',
   'Navbar',
   'Form',
+  'Hero',
 ]);
 
 /** Canvas zoom levels exposed by the zoom control, as decimal multipliers. */

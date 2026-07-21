@@ -10,3 +10,4 @@ export * from './seo.js';
 export * from './nav.js';
 export * from './page.js';
 export * from './pipeline.js';
+export * from './staticExport.js';

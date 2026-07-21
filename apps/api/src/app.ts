@@ -15,6 +15,7 @@ import { SESSION_COOKIE, validateSessionToken } from './auth/session.js';
 import { authRoutes } from './routes/auth.js';
 import { projectRoutes } from './routes/projects.js';
 import { pageRoutes } from './routes/pages.js';
+import { customComponentRoutes } from './routes/customComponents.js';
 import { assetRoutes } from './routes/assets.js';
 import { memberRoutes } from './routes/members.js';
 import { publishRoutes } from './routes/publish.js';
@@ -84,6 +85,7 @@ export async function buildApp(db: DB, config: AppConfig = {}): Promise<FastifyI
   await app.register(authRoutes, { prefix: '/api/auth', isProd });
   await app.register(projectRoutes, { prefix: '/api/projects' });
   await app.register(pageRoutes, { prefix: '/api' });
+  await app.register(customComponentRoutes, { prefix: '/api' });
   await app.register(assetRoutes, { prefix: '/api/assets' });
   await app.register(memberRoutes, { prefix: '/api/projects' });
   await app.register(publishRoutes);

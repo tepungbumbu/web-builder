@@ -25,12 +25,13 @@ import {
   createEmptyDocument,
 } from '../utils/tree.js';
 import { createNode } from '../utils/componentDefaults.js';
-import { pluginRegistry } from '../plugins/registry.js';
+import { pluginRegistry, registerCustomComponent, unregisterCustomComponent } from '../plugins/registry.js';
 import { DEFAULT_HISTORY_LIMIT } from '../utils/history.js';
 import {
   serializeSelection,
   pasteComponents,
   validateClipboard,
+  type ClipboardData,
 } from '../utils/clipboard.js';
 import { readClipboard, writeClipboard } from '../utils/clipboardIO.js';
 
@@ -62,6 +63,15 @@ export interface PageInfo {
   slug: string;
 }
 
+/** A user-created custom component: sidebar metadata plus its saved subtree. */
+export interface CustomComponentEntry {
+  /** Backend id (also embedded in `type` as `custom/${id}`). */
+  id: string;
+  name: string;
+  icon: string;
+  definition: ClipboardData;
+}
+
 /** Shape of the editor store: document + selection + view + history + actions. */
 export interface EditorState {
   /** The normalized component document (the active page). */
@@ -88,6 +98,13 @@ export interface EditorState {
   themePreset: string;
   /** Active colour mode (spec 6.3). */
   themeMode: 'light' | 'dark';
+
+  /** User-created custom components available in the sidebar's Custom category. */
+  customComponents: CustomComponentEntry[];
+  /** Backend project these custom components are persisted to, once bootstrapped. */
+  projectId: string | null;
+  /** Whether the backend (for custom-component sync) is reachable. */
+  backendStatus: 'connecting' | 'ready' | 'unavailable';
 
   /** Prior document snapshots for undo (oldest first). */
   past: BuilderDocument[];
@@ -154,6 +171,22 @@ export interface EditorState {
   deletePage: (id: string) => void;
   /** Rename a page and re-slug it. */
   renamePage: (id: string, name: string) => void;
+
+  /** Set the backend project context once bootstrapped (or 'unavailable'). */
+  setBackendContext: (projectId: string | null, status: 'connecting' | 'ready' | 'unavailable') => void;
+  /** Replace the custom-component list wholesale (e.g. after loading from the API). */
+  hydrateCustomComponents: (entries: CustomComponentEntry[]) => void;
+  /** Register one newly-created custom component (optimistic add after saving). */
+  addCustomComponentEntry: (entry: CustomComponentEntry) => void;
+  /** Apply an edit (rename/re-icon/replace content) after saving it via the API. */
+  updateCustomComponentEntry: (
+    id: string,
+    patch: Partial<Pick<CustomComponentEntry, 'name' | 'icon' | 'definition'>>,
+  ) => void;
+  /** Remove a custom component (after deleting it via the API). */
+  removeCustomComponentEntry: (id: string) => void;
+  /** Insert a custom component's saved subtree (fresh ids) at the given location. */
+  addCustomComponentInstance: (customComponentId: string, parentId: string | null, index?: number) => void;
 }
 
 /** Keep only ids that still exist in the document. */
@@ -190,6 +223,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
     mode: 'edit',
     themePreset: 'Modern',
     themeMode: 'light',
+    customComponents: [],
+    projectId: null,
+    backendStatus: 'connecting',
     pages: [{ id: 'home', name: 'Home', slug: 'index' }],
     currentPageId: 'home',
     pageDocs: {},
@@ -453,6 +489,49 @@ export const useEditorStore = create<EditorState>((set, get) => {
       set((state) => ({
         pages: state.pages.map((p) => (p.id === id ? { ...p, name, slug: pageSlug(name, state.pages, id) } : p)),
       }));
+    },
+
+    setBackendContext: (projectId, backendStatus) => set({ projectId, backendStatus }),
+
+    hydrateCustomComponents: (entries) => {
+      for (const entry of entries) registerCustomComponent(entry.id, entry.name, entry.icon);
+      set({ customComponents: entries });
+    },
+
+    addCustomComponentEntry: (entry) => {
+      registerCustomComponent(entry.id, entry.name, entry.icon);
+      set((state) => ({ customComponents: [...state.customComponents, entry] }));
+    },
+
+    updateCustomComponentEntry: (id, patch) => {
+      let nextEntry: CustomComponentEntry | undefined;
+      set((state) => ({
+        customComponents: state.customComponents.map((c) => {
+          if (c.id !== id) return c;
+          nextEntry = { ...c, ...patch };
+          return nextEntry;
+        }),
+      }));
+      // The plugin registry's sidebar metadata is separate from this list, so
+      // a name/icon change needs a re-register (it has no in-place update).
+      if (nextEntry && (patch.name !== undefined || patch.icon !== undefined)) {
+        unregisterCustomComponent(id);
+        registerCustomComponent(id, nextEntry.name, nextEntry.icon);
+      }
+    },
+
+    removeCustomComponentEntry: (id) => {
+      unregisterCustomComponent(id);
+      set((state) => ({ customComponents: state.customComponents.filter((c) => c.id !== id) }));
+    },
+
+    addCustomComponentInstance: (customComponentId, parentId, index) => {
+      const entry = get().customComponents.find((c) => c.id === customComponentId);
+      if (!entry) return;
+      const { document } = get();
+      const { doc: nextDoc, newRootIds } = pasteComponents(document, entry.definition, parentId, index);
+      commit(() => nextDoc);
+      set({ selectedIds: newRootIds, selectedId: newRootIds.at(-1) ?? null });
     },
   };
 });

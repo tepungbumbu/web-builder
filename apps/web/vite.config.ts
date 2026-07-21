@@ -7,6 +7,11 @@ import react from '@vitejs/plugin-react';
 // Library can mount components.
 export default defineConfig({
   plugins: [react()],
+  server: {
+    // Proxy API calls to the local Fastify server (apps/api) in dev so the
+    // browser sees same-origin requests (cookies/CSRF work without CORS).
+    proxy: { '/api': 'http://localhost:3011' },
+  },
   test: {
     globals: true,
     environment: 'jsdom',

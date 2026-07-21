@@ -16,8 +16,8 @@ function PreviewToolbar() {
   const device = useEditorStore((s) => s.device);
   const setDevice = useEditorStore((s) => s.setDevice);
   return (
-    <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2 text-sm">
-      <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Preview</span>
+    <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
+      <span className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Preview</span>
       <div className="flex items-center gap-1" role="group" aria-label="Preview device">
         {(Object.keys(DEVICE_PRESETS) as (keyof typeof DEVICE_PRESETS)[]).map((id) => (
           <button
@@ -28,7 +28,7 @@ function PreviewToolbar() {
               setDevice(id);
             }}
             className={`rounded px-2 py-1 ${
-              device === id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+              device === id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             {DEVICE_PRESETS[id].label}
@@ -53,7 +53,7 @@ export function PreviewCanvas() {
   );
 
   return (
-    <div className="flex h-full flex-1 flex-col overflow-hidden bg-slate-100">
+    <div className="flex h-full flex-1 flex-col overflow-hidden bg-slate-100 dark:bg-slate-950">
       <PreviewToolbar />
       <div className="flex flex-1 justify-center overflow-auto p-8">
         <iframe

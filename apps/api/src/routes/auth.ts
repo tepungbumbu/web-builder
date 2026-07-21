@@ -34,9 +34,13 @@ export function authRoutes(
     });
   };
 
-  // Issue a CSRF double-submit token (JS-readable cookie + body).
-  app.get('/csrf', (_request, reply) => {
-    const token = randomBytes(18).toString('base64url');
+  // Issue a CSRF double-submit token (JS-readable cookie + body). Reuses an
+  // existing cookie's token if present, rather than minting a new one every
+  // call — otherwise concurrent tabs/clients on the same origin each
+  // overwrite the shared cookie with their own token, invalidating one
+  // another's cached copy and causing spurious 403s.
+  app.get('/csrf', (request, reply) => {
+    const token = request.cookies[CSRF_COOKIE] ?? randomBytes(18).toString('base64url');
     reply.setCookie(CSRF_COOKIE, token, { ...cookieBase, httpOnly: false });
     return { token };
   });

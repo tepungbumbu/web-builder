@@ -38,4 +38,16 @@ describe('Sidebar', () => {
     fireEvent.change(search, { target: { value: 'zzzzz' } });
     expect(screen.getByText(/no components match/i)).toBeInTheDocument();
   });
+
+  it('collapses to a slim rail and expands back', () => {
+    const { container } = renderSidebar();
+    expect(document.querySelector('[data-component-search]')).toBeInTheDocument();
+
+    fireEvent.click(container.querySelector('[data-action="collapse-left-panel"]')!);
+    expect(document.querySelector('[data-component-search]')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-action="expand-left-panel"]')).toBeInTheDocument();
+
+    fireEvent.click(container.querySelector('[data-action="expand-left-panel"]')!);
+    expect(document.querySelector('[data-component-search]')).toBeInTheDocument();
+  });
 });

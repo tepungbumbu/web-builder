@@ -54,6 +54,18 @@ export const updatePageSchema = z.object({
   updatedAt: z.string().datetime().optional(),
 });
 
+export const createCustomComponentSchema = z.object({
+  name: z.string().min(1).max(255),
+  icon: z.string().min(1).max(16).optional(),
+  definition: z.unknown(),
+});
+
+export const updateCustomComponentSchema = z.object({
+  name: z.string().min(1).max(255).optional(),
+  icon: z.string().min(1).max(16).optional(),
+  definition: z.unknown().optional(),
+});
+
 export const inviteMemberSchema = z.object({
   email: z.string().email(),
   role: z.enum(['owner', 'editor', 'viewer']),

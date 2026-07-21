@@ -5,10 +5,11 @@
  * same panel authors responsive overrides; content edits are breakpoint-independent.
  */
 
-import type { ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import type { ComponentNode, StyleMap } from '@builder/core';
 import { CONTAINER_TAGS, DEVICE_PRESETS, getComponentSpec, isContainer, resolveStyles } from '@builder/core';
 import { useEditorStore } from '../stores/editorStore.js';
+import { useConfirm } from '../hooks/useConfirm.js';
 import { asText } from '../utils/strings.js';
 import {
   ButtonGroupRow,
@@ -19,6 +20,7 @@ import {
   SpacingRow,
   TextRow,
 } from './PropertyControls.js';
+import { CollapsedRail, CollapseButton } from './CollapseToggle.js';
 
 const FLEX_DIRECTION = ['row', 'column', 'row-reverse', 'column-reverse'];
 const JUSTIFY = ['flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly'];
@@ -27,7 +29,7 @@ const FLEX_WRAP = ['nowrap', 'wrap', 'wrap-reverse'];
 const TEXT_ALIGN = ['left', 'center', 'right', 'justify'];
 
 const inputClass =
-  'w-full rounded border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-blue-400';
+  'w-full rounded border border-slate-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
 
 /** Content editor for the selected node's type-specific props (from registry). */
 function ContentEditor({ node }: { node: ComponentNode }) {
@@ -96,7 +98,7 @@ function ContentEditor({ node }: { node: ComponentNode }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-5" data-section={title}>
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{title}</h3>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">{title}</h3>
       {children}
     </section>
   );
@@ -322,19 +324,27 @@ interface EditorProps {
 
 /** The property panel. Shows an empty state when nothing is selected. */
 export function PropertyPanel() {
+  const [collapsed, setCollapsed] = useState(false);
   const selectedId = useEditorStore((s) => s.selectedId);
   const node = useEditorStore((s) => (selectedId ? s.document.nodes[selectedId] : undefined));
   const breakpoint = useEditorStore((s) => s.device);
   const updateStyle = useEditorStore((s) => s.updateStyle);
   const deleteComponent = useEditorStore((s) => s.deleteComponent);
+  const { confirm, dialog } = useConfirm();
+
+  if (collapsed) {
+    return <CollapsedRail side="right" label="Expand properties panel" onExpand={() => setCollapsed(false)} />;
+  }
 
   if (!node) {
     return (
-      <aside
-        data-property-panel
-        className="flex w-72 items-center justify-center border-l border-slate-200 bg-white p-4 text-center text-sm text-slate-400"
-      >
-        Select a component to edit its properties.
+      <aside data-property-panel className="flex w-72 flex-col border-l border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+        <div className="flex justify-end p-2">
+          <CollapseButton side="right" label="Collapse properties panel" onCollapse={() => setCollapsed(true)} />
+        </div>
+        <div className="flex flex-1 items-center justify-center p-4 text-center text-sm text-slate-400 dark:text-slate-500">
+          Select a component to edit its properties.
+        </div>
       </aside>
     );
   }
@@ -346,23 +356,38 @@ export function PropertyPanel() {
   const editorProps: EditorProps = { node, styles, setStyle };
   const containerNode = isContainer(node.type);
 
+  const onDelete = async () => {
+    const ok = await confirm({
+      title: `Delete this ${node.type}?`,
+      message: containerNode
+        ? `This will remove the ${node.type} and everything inside it. This can't be undone.`
+        : `This can't be undone.`,
+      confirmLabel: 'Delete',
+    });
+    if (ok) deleteComponent(node.id);
+  };
+
   return (
-    <aside data-property-panel className="w-72 overflow-auto border-l border-slate-200 bg-white p-4">
+    <aside data-property-panel className="w-72 overflow-auto border-l border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-800">{node.type}</h2>
-        <button
-          data-action="delete"
-          onClick={() => deleteComponent(node.id)}
-          className="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50"
-        >
-          Delete
-        </button>
+        <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{node.type}</h2>
+        <div className="flex items-center gap-1">
+          <button
+            data-action="delete"
+            onClick={() => void onDelete()}
+            className="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950"
+          >
+            Delete
+          </button>
+          <CollapseButton side="right" label="Collapse properties panel" onCollapse={() => setCollapsed(true)} />
+        </div>
       </div>
+      {dialog}
       <div
         data-editing-breakpoint={breakpoint}
-        className="mb-4 rounded bg-slate-100 px-2 py-1 text-[11px] text-slate-500"
+        className="mb-4 rounded bg-slate-100 px-2 py-1 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400"
       >
-        Editing <span className="font-semibold text-slate-700">{DEVICE_PRESETS[breakpoint].label}</span>
+        Editing <span className="font-semibold text-slate-700 dark:text-slate-200">{DEVICE_PRESETS[breakpoint].label}</span>
         {breakpoint !== 'desktop' && ' override'}
       </div>
 

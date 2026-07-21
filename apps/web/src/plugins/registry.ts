@@ -26,3 +26,48 @@ export function metaFor(type: string): { label: string; icon: string; descriptio
     ? { label: spec.label, icon: spec.icon, description: spec.description }
     : { label: type, icon: '▪', description: '' };
 }
+
+const CUSTOM_TYPE_PREFIX = 'custom/';
+
+/** The `type` key a user-created custom component registers under. */
+export function customComponentType(id: string): string {
+  return `${CUSTOM_TYPE_PREFIX}${id}`;
+}
+
+/** Recover a custom component's id from its `type` key, or `null` if it isn't one. */
+export function parseCustomComponentId(type: string): string | null {
+  return type.startsWith(CUSTOM_TYPE_PREFIX) ? type.slice(CUSTOM_TYPE_PREFIX.length) : null;
+}
+
+/**
+ * Register a user-created custom component's sidebar metadata as a
+ * minimal plugin-contributed spec (`category: 'Custom'`). Its actual content
+ * (a saved subtree) is inserted separately via `pasteComponents`, not through
+ * this spec's `defaultProps`/`defaultStyles` — so those are left empty.
+ * No-ops if already registered (e.g. React StrictMode double-invoking effects).
+ */
+export function registerCustomComponent(id: string, name: string, icon: string): void {
+  const type = customComponentType(id);
+  if (pluginRegistry.getComponent(type)) return;
+  pluginRegistry.register({
+    name: `custom-component:${id}`,
+    version: '1.0.0',
+    registerComponents: () => [
+      {
+        type,
+        category: 'Custom',
+        label: name,
+        icon,
+        description: 'A saved custom component.',
+        defaultProps: {},
+        defaultStyles: {},
+        contentFields: [],
+      },
+    ],
+  });
+}
+
+/** Unregister a previously-registered custom component. */
+export function unregisterCustomComponent(id: string): void {
+  pluginRegistry.unregister(`custom-component:${id}`);
+}
